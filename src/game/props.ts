@@ -6,6 +6,7 @@ import { POI, SCARS } from './layout'
 import { glowSprite, instanced, type Placement } from './gfx'
 import { U } from './uniforms'
 import { enhanceCrystal } from './crystalfx'
+import { spireGeometry, crystalCluster, spireMaterial } from './crystals'
 
 export interface Model {
   geometry: THREE.BufferGeometry
@@ -77,7 +78,7 @@ export class Props {
   private readonly geodeGlow: THREE.Sprite
   private readonly seatFlash: number[] = [0, 0, 0]
 
-  constructor(private readonly hf: HeightField, private readonly physics: Physics, models: ModelSet) {
+  constructor(private readonly hf: HeightField, private readonly physics: Physics, models: ModelSet, private readonly crystalDetail = 2) {
     const rnd = mulberry32(2026)
     const ground = (x: number, z: number) => hf.heightAt(x, z)
 
@@ -315,7 +316,7 @@ export class Props {
     this.group.add(instanced(new THREE.BoxGeometry(1, 1, 1), matRock, slabs))
   }
 
-  private buildCrystalField(rnd: () => number, models: ModelSet): void {
+  private buildCrystalField(rnd: () => number, _models: ModelSet): void {
     const { hf } = this
     const C = POI.crystal
     const polar = (ang: number, r: number) => ({ x: C.x + Math.cos(ang) * r, z: C.z + Math.sin(ang) * r })
@@ -366,15 +367,13 @@ export class Props {
       items.push({ x: p.x, z: p.z, s, rot: rnd() * 6.28 })
     }
     const placements: Placement[] = items.map(it => ({ x: it.x, y: hf.heightAt(it.x, it.z) - 0.15, z: it.z, scale: it.s, rotY: it.rot, tiltX: (rnd() - 0.5) * 0.12, tiltZ: (rnd() - 0.5) * 0.12 }))
-    if (models.crystal) {
-      enhanceCrystal(models.crystal.material, 'hero', 0.8)
-      const mesh = instanced(models.crystal.geometry, models.crystal.material, placements.map(p => ({ ...p, scale: (p.scale as number) / models.crystal!.height })))
-      this.group.add(mesh)
-    } else {
-      const fallback = new THREE.OctahedronGeometry(0.5, 0)
-      fallback.scale(0.7, 2, 0.7)
-      fallback.translate(0, 1, 0)
-      this.group.add(instanced(fallback, new THREE.MeshStandardMaterial({ color: '#3a0e10', roughness: 0.2, metalness: 0.6, emissive: '#240606' }), placements))
+    {
+      // Hero clusters: procedural faceted shard clusters on the shared obsidian-glass material (replaces the generated GLB prisms).
+      const heroGeos = [3, 5, 8].map(sd => crystalCluster(sd, 1, this.crystalDetail))
+      const heroMat = spireMaterial()
+      const buckets: Placement[][] = [[], [], []]
+      placements.forEach((pl, i) => buckets[i % 3].push(pl))
+      heroGeos.forEach((g, i) => { if (buckets[i].length) this.group.add(instanced(g, heroMat, buckets[i])) })
     }
     for (const it of items) {
       const y = hf.heightAt(it.x, it.z)
@@ -382,21 +381,24 @@ export class Props {
     }
 
     // Fill spikes (procedural) around the field.
-    const spike = new THREE.OctahedronGeometry(1, 0)
-    spike.scale(0.28, 1.4, 0.28)
-    spike.translate(0, 1.2, 0)
-    const spikes: Placement[] = []
+    // Four irregular faceted shards (same generator as the glass spires, ~600 triangles each) instead of 8-triangle octahedra.
+    const spikeGeos = [201, 223, 247, 263].map(sd => {
+      const g = spireGeometry(sd, this.crystalDetail >= 1 ? 'hi' : 'far')
+      g.scale(2.7, 2.7, 2.7)
+      return g
+    })
+    const spikes: Placement[][] = [[], [], [], []]
     for (let i = 0; i < 90; i += 1) {
       const a = rnd() * Math.PI * 2
       const r = 4 + Math.sqrt(rnd()) * 44
       const p = polar(a, r)
       if (hf.channelDistance(p.x, p.z).d < 3) continue
       const s = 0.4 + rnd() * 1.2
-      spikes.push({ x: p.x, y: hf.heightAt(p.x, p.z) - 0.1, z: p.z, scale: s, rotY: rnd() * 6, tiltX: (rnd() - 0.5) * 0.7, tiltZ: (rnd() - 0.5) * 0.7, color: new THREE.Color().setHSL(0.005 + rnd() * 0.02, 0.6, 0.1 + rnd() * 0.1) })
+      spikes[i % 4].push({ x: p.x, y: hf.heightAt(p.x, p.z) - 0.1, z: p.z, scale: s, rotY: rnd() * 6, tiltX: (rnd() - 0.5) * 0.7, tiltZ: (rnd() - 0.5) * 0.7, color: new THREE.Color().setHSL(0.005 + rnd() * 0.02, 0.6, 0.07 + rnd() * 0.09) })
     }
-    const spikeMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.22, metalness: 0.55, emissive: '#180404' })
+    const spikeMat = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.3, metalness: 0.22, envMapIntensity: 0.55, emissive: '#180404' })
     enhanceCrystal(spikeMat, 'spike', 0.6)
-    this.group.add(instanced(spike, spikeMat, spikes))
+    spikeGeos.forEach((g, i) => { if (spikes[i].length) this.group.add(instanced(g, spikeMat, spikes[i])) })
 
     // Resonance shards: three safe, two just inside a vent's danger ring.
     const shardDefs: [number, number][] = [[24, 15.5], [105, 19.5], [195, 12], [288, 21], [150, 7]]

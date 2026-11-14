@@ -10,6 +10,7 @@ import { POI } from './layout'
 import { triCount, upgradeProp, type PropId, type V2Imports } from './v2assets'
 import { U } from './uniforms'
 import { enhanceCrystal } from './crystalfx'
+import { enhanceRock } from './rockfx'
 /**
  * Ecology-weighted placement of the V2 prototype props (WP-03/WP-04).
  *
@@ -166,6 +167,7 @@ function floraMaterial(def: V2Def): THREE.MeshStandardMaterial {
   }
   mat.customProgramCacheKey = () => `v2-${def.id}`
   if (def.id === 'outcrop') enhanceCrystal(mat, 'outcrop', 0.9)
+  if (def.id === 'rubble') enhanceRock(mat, 1)
   return mat
 }
 interface Chunk {

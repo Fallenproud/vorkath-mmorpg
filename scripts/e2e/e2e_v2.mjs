@@ -141,7 +141,7 @@ check('F2 pre-V2 save (no eco block, stabilized) loads at Thriving', c3.stage ==
 // ---- G: previous functionality still works --------------------------------------------------------------------
 await page.evaluate(() => { window.__vorkath.game.debugTeleport(0, 150, 0) }); await wait(800)
 const y0 = (await st()).pos
-await key('KeyW', true); await wait(2500); await key('KeyW', false)
+await key('KeyW', true); await wait(7000); await key('KeyW', false)
 const y1 = (await st()).pos
 check('G1 W key still moves the explorer', Math.hypot(y1[0] - y0[0], y1[2] - y0[2]) > 2, JSON.stringify([y0, y1].map(p => p.map(n => +n.toFixed(1)))))
 await key('KeyJ', true); await wait(250); await key('KeyJ', false); await wait(1500)

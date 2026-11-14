@@ -165,6 +165,7 @@ export class Game {
   private safeTimer = 0
   private floraDensity = -1
   private fill!: THREE.DirectionalLight
+  private hero!: THREE.PointLight
 
   private cineT = 0
   private cineOut: CineOut = emptyOut()
@@ -243,6 +244,10 @@ export class Game {
     this.lighting = new Lighting(scene, preset.shadowMap, preset.shadows)
     this.fill = new THREE.DirectionalLight('#ffd6c2', 0.55)
     scene.add(this.fill, this.fill.target)
+    // Soft key light that rides with the explorer so the hero reads against dark ground and crystal shadow.
+    this.hero = new THREE.PointLight('#ffd9c0', 5.5, 7.5, 1.7)
+    this.hero.castShadow = false
+    scene.add(this.hero)
     this.sky = new SkyDome()
     scene.add(this.sky.mesh)
     scene.add(createTerrain(this.hf, this.physics))
@@ -250,9 +255,9 @@ export class Game {
     scene.add(this.water.group)
     this.veins = new Veins(this.hf)
     scene.add(this.veins.group)
-    this.props = new Props(this.hf, this.physics, this.models)
-    scene.add(this.props.group)
     const dens = QUALITY_DENSITY[settings.quality]
+    this.props = new Props(this.hf, this.physics, this.models, dens.flora >= 0.6 ? 2 : 0)
+    scene.add(this.props.group)
     this.spires = new Spires(this.hf, this.physics, dens.flora)
     scene.add(this.spires.group)
     this.flora = new Flora(this.hf, this.models, dens.flora)
@@ -1384,6 +1389,14 @@ export class Game {
     }
     this.sky.mesh.position.copy(cam.position)
     this.fill.position.copy(cam.position)
+    {
+      const rp = this.explorer.root.position
+      const dx = cam.position.x - rp.x
+      const dz = cam.position.z - rp.z
+      const l = Math.hypot(dx, dz) || 1
+      this.hero.visible = this.explorer.root.visible
+      this.hero.position.set(rp.x + (dx / l) * 1.7 - (dz / l) * 1.1, rp.y + 1.7, rp.z + (dz / l) * 1.7 + (dx / l) * 1.1)
+    }
     this.fill.target.position.copy(cam.position).add(cam.getWorldDirection(this.tmpDir).multiplyScalar(12))
     this.lighting.update(this.time, this.view.vit, this.view.act, rp, dt)
     const orbitPhase = (this.mode === 'opening' || this.mode === 'teaser') && this.cineOut.phase === 'orbit'

@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { fbm, mulberry32 } from '../engine/noise'
+import { fbm } from '../engine/noise'
+import { crystalCluster } from './crystals'
+import { rockGeometry } from './rockfx'
 import crystalsUrl from '../../assets/models/v2/props/VP_PROTOTYPE_CRYSTALS.glb?url'
 import pioneerUrl from '../../assets/models/v2/props/VP_PROTOTYPE_PIONEER.glb?url'
 import reedUrl from '../../assets/models/v2/props/VP_PROTOTYPE_REED.glb?url'
@@ -289,23 +291,13 @@ export function upgrade(raw: THREE.BufferGeometry, o: UpgradeOpts): THREE.Buffer
 }
 /** Authored-upgrade recipes per prop. `level` 0..2 is the quality tier (more subdivision on higher tiers). */
 export function upgradeProp(id: PropId, raw: THREE.BufferGeometry, level: number): THREE.BufferGeometry {
-  const rnd = mulberry32(id.length * 977 + 13)
   const seed = id.length * 31
   switch (id) {
-    case 'rock':
-      // Boulder: subdivide, round, then break the silhouette with fractal displacement along the radial direction.
-      return upgrade(raw, {
-        subdiv: 1 + Math.min(1, level), smooth: 1, flat: true,
-        deform: p => {
-          const r = Math.hypot(p.x, p.y * 1.4, p.z) || 1
-          const n = fbm(p.x * 3.6 + p.y * 2.4, p.z * 3.6 + p.y * 2.9, 3, seed) - 0.5
-          const k = 1 + n * 0.8
-          p.x *= k
-          p.z *= k
-          p.y = p.y > -0.02 ? p.y * (1 + n * 0.5) : p.y
-          p.y += n * 0.04 * (r > 0.1 ? 1 : 0)
-        },
-      })
+    case 'rock': {
+      // Replaced the subdivide-and-wobble boulder: fractured basalt generator (rockfx.ts), sized to the supplied bounding box.
+      raw.computeBoundingBox()
+      return rockGeometry(seed, raw.boundingBox!, level)
+    }
     case 'pioneer':
       // Cushion colonies: soft domes with a raised, ruffled rim.
       return upgrade(raw, {
@@ -352,38 +344,9 @@ export function upgradeProp(id: PropId, raw: THREE.BufferGeometry, level: number
         },
       })
     case 'crystals': {
-      // Keep the sharp prisms; enrich the cluster with smaller satellite crystals around the dark base (kept flat shaded).
-      const base = raw.clone()
-      const parts: THREE.BufferGeometry[] = [base]
-      const copies = 4 + level * 2
-      for (let i = 0; i < copies; i += 1) {
-        const g = raw.clone()
-        const s = 0.3 + rnd() * 0.28
-        const a = rnd() * Math.PI * 2
-        const d = 0.45 + rnd() * 0.55
-        g.scale(s, s * (0.9 + rnd() * 0.5), s)
-        g.rotateZ((rnd() - 0.5) * 0.7)
-        g.rotateX((rnd() - 0.5) * 0.7)
-        g.translate(Math.cos(a) * d, -0.02, Math.sin(a) * d)
-        parts.push(g)
-      }
-      let pos: number[] = []
-      let col: number[] = []
-      for (const g of parts) {
-        const p = g.attributes.position
-        const c = g.attributes.color
-        for (let i = 0; i < p.count; i += 1) {
-          pos.push(p.getX(i), p.getY(i), p.getZ(i))
-          col.push(c.getX(i), c.getY(i), c.getZ(i))
-        }
-      }
-      const out = new THREE.BufferGeometry()
-      out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3))
-      out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3))
-      out.computeVertexNormals()
-      pos = []
-      col = []
-      return out
+      // Replaced the flat-shaded prism recipe: procedural faceted shard cluster (see crystals.ts), scaled to the supplied model height.
+      raw.computeBoundingBox()
+      return crystalCluster(31, Math.max(0.5, raw.boundingBox!.max.y), level)
     }
   }
 }
